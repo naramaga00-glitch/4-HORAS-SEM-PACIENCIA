@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>4 HORAS SEM PACIENCIA</title>
+    
+    <style>
+        .alarm {
+            color: #ff0000;
+            text-shadow: 0 0 8px #ff0000, 0 0 15px #ff0000;
+            font-weight: bold;
+        }
+        button {
+            background-color: #004400;
+            color: #00ff00;
+            border: 2px solid #00ff00;
+            padding: 10px 15px;
+            cursor: pointer;
+            margin: 5px;
+            box-shadow: 0 0 5px #00ff00; 
+            transition: background-color 0.1s, box-shadow 0.2s;
+        }
+        button:hover {
+            background-color: #007700;
+            box-shadow: 0 0 10px #00ff00, 0 0 20px #00ff00;
+        }
+        #message-log {
+            height: 100px;
+            overflow-y: scroll;
+            text-align: left;
+            margin-top: 20px;
+            background-color: #001100;
+            padding: 10px;
+            border: 1px solid #00ff00;
+            font-size: 0.8em;
+            box-shadow: inset 0 0 5px #00ff00; 
+        }
+    </style>
+</head>
+
+<body style="background-color: #1a1a1a; color: #00ff00; font-family: monospace; text-align: center; padding: 20px;">
+    
+    <div class="router-screen" style="background-color: #0d0d0d; border: 5px solid #00ff00; padding: 20px; margin: 0 auto; max-width: 600px; box-shadow: 0 0 20px #00ff00;">
+        
+        <h1 style="color: #ff0000; text-shadow: 0 0 5px #ff0000, 0 0 15px #ff0000;">4 HORAS SEM PACIENCIA</h1>
+        <p>Cronometro: <span id="life-timer">10.0</span> segundos</p>
+        
+        <div class="status-box" style="border: 1px dashed #007700; padding: 10px 0; margin-bottom: 15px;">
+            <p>CLIQUES: <span id="stored-clicks">0</span>/10 segundos</p>
+            <p>TEMPO DE CLIQUE: <span id="pen-battery">70.0</span> segundos</p>
+            </div>
+
+        <div id="control-buttons">
+            <button onclick="game.handleClick()">[C] CLICAR</button>
+            <button onclick="game.handleTransfer()">[T] TRANSFERIR</button>
+            <button onclick="game.handleRecharge()">[R] RECARREGAR CLIQUES</button>
+            </div>
+        
+        <div id="mission-area" style="display: none; border: 2px solid yellow; padding: 10px; margin-bottom: 15px; margin-top: 15px;">
+            <p class="alarm" id="mission-prompt"></p>
+            <p>Tempo Restante: <span id="mission-timer">20.0</span>s</p>
+            <input type="number" id="mission-input" placeholder="Sua resposta..." disabled style="background-color: #001100; color: #00ff00; border: 1px solid #00ff00; padding: 5px;">
+            <button onclick="checkMissionAnswer()">ENVIAR RESPOSTA</button>
+        </div>
+
+        <div id="message-log">
+            </div>
+    </div>
+
+        <script>
+    // --- VARIÁVEIS E LÓGICA DO JOGO (JAVASCRIPT) ---
+    const MAX_LIFE_SECONDS = 14400; // 4 Horas
+    const START_LIFE_SECONDS = 60;
+    const PENALTY_RECHARGE = 10;
+    const MISSION_REWARD = 20;
+
+    var game; // <--- ESTA DECLARAÇÃO FORÇA O NAVEGADOR A ENCONTRAR 'GAME' GLOBALMENTE
+    
+    class RouterGame {
+        constructor() {
+            this.routerLifeSeconds = START_LIFE_SECONDS;
+            this.storedClicks = 0;
+            this.penBattery = 60;
+            this.gameRunning = true;
+            this.isClockRunning = false;
+            this.messageTimer = 0; 
+
+            // Variáveis de Missão:
+            this.isMissionActive = false;
+            this.missionTimeLimit = 20;
+            this.missionAnswer = 0;
+            this.missionInterval = null;
+
+            this.logMessage('AQUI É O CHAT'); 
+        }
+
+        logMessage(message) {
+            const log = document.getElementById('message-log');
+            const p = document.createElement('p');
+            p.innerHTML = `> ${message}`;
+            log.prepend(p);
+            while (log.children.length > 20) {
+                log.removeChild(log.lastChild);
+            }
+        }
+        
+        startHardcoreClock() {
+            if (this.isClockRunning) return;
+            
+            this.isClockRunning = true;
+            this.logMessage('🟢 CRONÔMETRO INICIADO: Nível de Sanidade 100% (caindo).');
+
+            this.gameInterval = setInterval(() => {
+                if (this.gameRunning) {
+                    this.tick();
+                } else {
+                    clearInterval(this.gameInterval); 
+                }
+            }, 100);
+        }
+
+        updateUI() {
+            const lifeTimer = document.getElementById('life-timer');
+            lifeTimer.textContent = this.routerLifeSeconds.toFixed(1);
+            lifeTimer.className = this.routerLifeSeconds < 10 ? 'alarm' : '';
+
+            document.getElementById('stored-clicks').textContent = this.storedClicks;
+            document.getElementById('pen-battery').textContent = this.penBattery.toFixed(1);
+
+            if (this.penBattery <= 0) {
+                this.logMessage('<span class="alarm">❌ BATERIA ESGOTADA! Recarregue!</span>');
+            }
+
+            if (this.isMissionActive) {
+                document.getElementById('mission-area').style.display = 'block';
+            } else {
+                document.getElementById('mission-area').style.display = 'none';
+            }
+        }
+
+        tick() {
+            if (!this.gameRunning) return;
+
+            this.routerLifeSeconds -= 0.1; 
+            this.penBattery -= 0.12;
+            if (this.penBattery < 0) this.penBattery = 0;
+
+            if (this.isClockRunning && !this.isMissionActive) {
+                this.messageTimer++;
+                if (this.messageTimer % 900 === 0) { 
+                    this.startAutoMission();
+                }
+            }
+            
+            if (this.routerLifeSeconds <= 0) {
+                this.gameRunning = false;
+                this.logMessage('<span class="alarm">💀 GAME OVER! O ROTEADOR EXPLODIU!</span>');
+                alert("GAME OVER: O TEMPO ACABOU. Você perdeu sua paciencia.");
+                return;
+            }
+            if (this.routerLifeSeconds >= MAX_LIFE_SECONDS) {
+                this.gameRunning = false;
+                this.logMessage('<span class="alarm">👑 VITÓRIA! 4 HORAS CONCLUÍDAS.</span>');
+                alert("VITÓRIA ÉPICA! Você alcançou 4 HORAS SEM PACIENCIA.");
+                return;
+            }
+
+            this.updateUI();
+        }
+
+        handleClick() {
+            this.startHardcoreClock();
+            if (!this.gameRunning || this.isMissionActive) return;
+            if (this.penBattery <= 0) {
+                this.logMessage('⛔ ERRO: Bateria esgotada.');
+                return;
+            }
+            if (this.storedClicks < 10) {
+                this.storedClicks++;
+                this.logMessage(`+1s armazenado. Total: ${this.storedClicks}`);
+            } else {
+                this.logMessage('⛔ LIMITE ATINGIDO. Transfira (T) agora!');
+            }
+        }
+
+        handleTransfer() {
+            this.startHardcoreClock();
+            if (!this.gameRunning || this.isMissionActive) return;
+            if (this.storedClicks > 0) {
+                this.routerLifeSeconds += this.storedClicks;
+                this.logMessage(`✅ TRANSFERÊNCIA: +${this.storedClicks}s.`);
+                this.storedClicks = 0;
+            } else {
+                this.logMessage('⛔ Nada para transferir.');
+            }
+        }
+
+        handleRecharge() {
+            this.startHardcoreClock();
+            if (!this.gameRunning || this.isMissionActive) return;
+            if (this.penBattery === 60) {
+                this.logMessage('🔋 Bateria já cheia!');
+                return;
+            }
+            if (this.routerLifeSeconds <= PENALTY_RECHARGE) {
+                this.logMessage('⛔ VIDA BAIXA! Recarga arriscada!');
+                return;
+            }
+
+            this.logMessage(`⚡ RECARREGANDO (Custo: ${PENALTY_RECHARGE}s de vida)...`);
+            this.routerLifeSeconds -= PENALTY_RECHARGE;
+            this.penBattery = 60;
+            this.logMessage('✅ RECARGA CONCLUÍDA!');
+        }
+
+        startAutoMission() {
+            if (!this.gameRunning || this.isMissionActive) return;
+
+            this.isMissionActive = true;
+            this.missionTimeRemaining = this.missionTimeLimit;
+            
+            let num1 = Math.floor(Math.random() * 41) + 10;
+            let num2 = Math.floor(Math.random() * 10) + 1;
+            this.missionAnswer = num1 * num2;
+
+            document.getElementById('mission-prompt').textContent = `🚨 MISSÃO AUTOMÁTICA: ${num1} x ${num2} = ?`;
+            document.getElementById('mission-input').value = '';
+            document.getElementById('mission-input').disabled = false;
+            this.logMessage('<span class="alarm">🚨 MISSÃO ATIVA! Responda RÁPIDO para sobreviver!</span>');
+
+            this.missionInterval = setInterval(() => {
+                if (!this.gameRunning) {
+                    clearInterval(this.missionInterval);
+                    return;
+                }
+                this.missionTimeRemaining -= 0.1;
+                document.getElementById('mission-timer').textContent = this.missionTimeRemaining.toFixed(1);
+
+                if (this.missionTimeRemaining <= 0) {
+                    clearInterval(this.missionInterval);
+                    this.punishMission(false);
+                }
+            }, 100);
+        }
+
+        punishMission(wasCorrect) {
+            if (!this.isMissionActive) return;
+            
+            this.isMissionActive = false;
+            document.getElementById('mission-input').disabled = true;
+            clearInterval(this.missionInterval);
+
+            if (wasCorrect) {
+                this.routerLifeSeconds += MISSION_REWARD;
+                this.logMessage(`🎉 SUCESSO! +${MISSION_REWARD}s adicionados.`);
+            } else {
+                const lostTime = Math.floor(this.routerLifeSeconds / 2);
+                this.routerLifeSeconds = this.routerLifeSeconds - lostTime;
+                this.logMessage(`<span class="alarm">💀 FALHA! ${lostTime}s (50%) da vida DELETADA!</span>`);
+                if (this.routerLifeSeconds <= 0) {
+                    this.gameRunning = false;
+                    this.logMessage('<span class="alarm">💀 GAME OVER! PUNIDO ALÉM DO LIMITE.</span>');
+                    alert("GAME OVER: A punição da missão foi fatal.");
+                }
+            }
+        }
+    }
+
+    game = new RouterGame(); // <--- REMOVEMOS O 'CONST' AQUI
+
+    function checkMissionAnswer() {
+        if (!game.isMissionActive) return;
+
+        const inputElement = document.getElementById('mission-input');
+        const userAnswer = parseInt(inputElement.value);
+
+        if (isNaN(userAnswer)) {
+            game.logMessage('⛔ Entrada inválida. Digite um número.');
+            return;
+        }
+
+        game.punishMission(userAnswer === game.missionAnswer);
+    }
+
+    window.onload = function() {
+        // Nada de código, apenas limpa o ambiente
+    };
+</script>
+</body>
+</html>
